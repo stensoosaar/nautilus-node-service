@@ -1,0 +1,218 @@
+//
+//  Mapping.swift
+//
+//  The node's own types (`NodeSnapshot`, `NodeEvent`) onto the messages of nt.proto. Numbers go as
+//  text. Each event also gets a one-line `text`, and the engine's own event as JSON where it has
+//  a JSON form.
+//
+
+import Foundation
+import NautilusTrader
+import NautilusTraderControl
+
+enum Mapping {
+
+	// MARK: Watch items
+
+	static func makeItem(_ item: WatchItem) -> Nt_WatchItem {
+		switch item {
+		case .snapshot(let snapshot, let resync):
+			return Nt_WatchItem.with {
+				$0.item = .snapshot(makeSnapshot(snapshot))
+				$0.resync = resync
+			}
+		case .event(let event):
+			return Nt_WatchItem.with { $0.item = .event(makeEvent(event)) }
+		}
+	}
+
+	// MARK: Snapshot
+
+	static func makeSnapshot(_ snapshot: NodeSnapshot) -> Nt_Snapshot {
+		Nt_Snapshot.with {
+			$0.sequence = snapshot.sequence
+			$0.tsEvent = snapshot.tsEvent
+			$0.nodeState = snapshot.nodeState.rawValue
+			$0.tradingState = snapshot.tradingState.rawValue
+			$0.startupFailures = snapshot.startupFailures
+			$0.accounts = snapshot.accounts.map(makeAccount)
+			$0.positions = snapshot.positions.map(makePosition)
+			$0.orders = snapshot.orders.map(makeOrder)
+			$0.strategies = snapshot.strategies.map(makeStrategy)
+		}
+	}
+
+	static func makeAccount(_ account: AccountSnapshot) -> Nt_Account {
+		Nt_Account.with {
+			$0.id = account.accountId.rawValue
+			$0.type = account.type.rawValue
+			if let base = account.baseCurrency { $0.baseCurrency = base.code }
+			$0.balances = account.balances.map(makeBalance)
+			if let valuation = account.valuation {
+				$0.byCurrency = valuation.byCurrency.values
+					.sorted { $0.currency.code < $1.currency.code }
+					.map(makeTotals)
+				if let inBase = valuation.inBase { $0.inBase = makeTotals(inBase) }
+				$0.usesStaleRate = valuation.usesStaleRate
+				$0.staleInstruments = valuation.staleInstruments.map { "\($0)" }.sorted()
+				$0.unpricedInstruments = valuation.unpricedInstruments.map { "\($0)" }.sorted()
+			}
+		}
+	}
+
+	static func makeBalance(_ balance: AccountBalance) -> Nt_Balance {
+		Nt_Balance.with {
+			$0.currency = balance.currency.code
+			$0.total = "\(balance.total.amount)"
+			$0.locked = "\(balance.locked.amount)"
+			$0.free = "\(balance.free.amount)"
+		}
+	}
+
+	static func makeTotals(_ totals: ValuationTotals) -> Nt_Totals {
+		Nt_Totals.with {
+			$0.currency = totals.currency.code
+			$0.balance = "\(totals.balance.amount)"
+			$0.unrealizedPnl = "\(totals.unrealizedPnl.amount)"
+			$0.marketValue = "\(totals.marketValue.amount)"
+			$0.equity = "\(totals.equity.amount)"
+			$0.marginInit = "\(totals.marginInit.amount)"
+			$0.marginMaint = "\(totals.marginMaint.amount)"
+			$0.netExposure = "\(totals.netExposure.amount)"
+		}
+	}
+
+	static func makePosition(_ position: Position) -> Nt_Position {
+		Nt_Position.with {
+			$0.id = position.id.rawValue
+			$0.strategy = position.strategyId.rawValue
+			$0.instrument = "\(position.instrumentId)"
+			$0.account = position.accountId.rawValue
+			$0.side = position.side.rawValue
+			$0.quantity = "\(abs(position.signedQty))"
+			$0.avgPxOpen = "\(position.avgPxOpen)"
+			$0.tsOpened = position.tsOpened
+		}
+	}
+
+	static func makeOrder(_ order: Order) -> Nt_Order {
+		Nt_Order.with {
+			$0.clientOrderID = order.clientOrderId.rawValue
+			$0.strategy = order.strategyId.rawValue
+			$0.instrument = "\(order.instrumentId)"
+			$0.side = order.side.rawValue
+			$0.status = order.status.rawValue
+			$0.quantity = "\(order.quantity.value)"
+			$0.filled = "\(order.filledQty.value)"
+			if let avg = order.avgPx { $0.avgPx = "\(avg)" }
+		}
+	}
+
+	static func makeStrategy(_ strategy: StrategySnapshot) -> Nt_Strategy {
+		Nt_Strategy.with {
+			$0.id = strategy.id.rawValue
+			switch strategy.state {
+			case .ready: $0.state = "ready"
+			case .running: $0.state = "running"
+			case .stopping: $0.state = "stopping"
+			case .stopped: $0.state = "stopped"
+			case .faulted: $0.state = "faulted"
+			}
+		}
+	}
+
+	// MARK: Events
+
+	static func makeEvent(_ event: NodeEvent) -> Nt_Event {
+		var kind = ""
+		var subject = ""
+		var text = ""
+		var payload = ""
+
+		switch event.payload {
+		case .account(let state):
+			kind = "account"
+			subject = state.accountId.rawValue
+			text = "\(state.accountId): " + state.balances
+				.map { "\($0.currency.code) total \($0.total.amount) locked \($0.locked.amount)" }
+				.joined(separator: ", ")
+			payload = json(state)
+		case .order(let order):
+			kind = "order"
+			subject = order.header.strategyId.rawValue
+			text = orderText(order)
+			payload = json(order)
+		case .position(let position):
+			kind = "position"
+			subject = position.strategyId.rawValue
+			text = "\(position.strategyId) \(position.instrumentId): \(position.kind.rawValue) \(position.side.rawValue) "
+				+ "\(position.quantity.value) at \(position.avgPxOpen), realized \(position.realizedPnl.amount) "
+				+ position.realizedPnl.currency.code
+		case .performance(let performance):
+			kind = "performance"
+			subject = performance.accountId.rawValue
+			let pnl = performance.totalPnl.map { "\($0.amount) \($0.currency.code)" } ?? "n/a"
+			text = "\(performance.accountId): total pnl \(pnl), \(performance.tradeCount) trades, valuation \(performance.quality)"
+			payload = json(performance)
+		case .valuationQuality(let change):
+			kind = "valuation_quality"
+			subject = change.accountId.rawValue
+			text = "\(change.accountId): valuation \(change.previous) -> \(change.quality), "
+				+ "\(change.staleInstruments.count) stale, \(change.unpricedInstruments.count) unpriced"
+		case .note(let note):
+			kind = "note"
+			subject = note.strategy.rawValue
+			text = note.text
+		case .engineError(let error):
+			kind = "error"
+			subject = error.component
+			text = error.message
+		case .nodeState(let state):
+			kind = "node_state"
+			text = state.rawValue
+		}
+
+		return Nt_Event.with {
+			$0.sequence = event.sequence
+			$0.tsEvent = event.tsEvent
+			$0.kind = kind
+			$0.subject = subject
+			$0.text = text
+			$0.payloadJson = payload
+		}
+	}
+
+	private static func orderText(_ event: OrderEvent) -> String {
+		let header = event.header
+		let who = "\(header.strategyId) \(header.clientOrderId) \(header.instrumentId)"
+		switch event.kind {
+		case .initialized(let terms): return "\(who): initialized \(terms.side.rawValue) \(terms.quantity.value)"
+		case .denied(let reason): return "\(who): denied, \(reason)"
+		case .emulated: return "\(who): emulated"
+		case .released: return "\(who): released"
+		case .submitted: return "\(who): submitted"
+		case .accepted: return "\(who): accepted"
+		case .rejected(let reason): return "\(who): rejected, \(reason)"
+		case .pendingUpdate: return "\(who): update pending"
+		case .pendingCancel: return "\(who): cancel pending"
+		case .updated(let quantity, let price, _):
+			return "\(who): updated, quantity \(quantity.value)" + (price.map { ", price \($0.value)" } ?? "")
+		case .modifyRejected(let reason): return "\(who): modify rejected, \(reason)"
+		case .modifyDenied(let reason): return "\(who): modify denied, \(reason)"
+		case .cancelRejected(let reason): return "\(who): cancel rejected, \(reason)"
+		case .canceled: return "\(who): canceled"
+		case .expired: return "\(who): expired"
+		case .triggered: return "\(who): triggered"
+		case .filled(let fill):
+			return "\(who): filled \(fill.side.rawValue) \(fill.lastQty.value) at \(fill.lastPx.value)"
+		}
+	}
+
+	/// The engine's own event as JSON; empty if it cannot be encoded.
+	private static func json(_ value: some Encodable) -> String {
+		let encoder = JSONEncoder()
+		encoder.outputFormatting = [.sortedKeys]
+		guard let data = try? encoder.encode(value) else { return "" }
+		return String(decoding: data, as: UTF8.self)
+	}
+}

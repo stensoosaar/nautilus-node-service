@@ -1,0 +1,132 @@
+// The control service of a running `nt` node: look at it, follow it, stop it.
+//
+// Numbers (decimals, quantities, prices) travel as strings so nothing is rounded on the way.
+// Events carry a one-line `text` for people and, where the engine's own event has a JSON form
+// (account state, order event, performance), that JSON in `payload_json` for programs.
+
+syntax = "proto3";
+
+package nt;
+
+service Control {
+  // The node's state now.
+  rpc Status(StatusRequest) returns (Snapshot);
+  // A snapshot first, then every event after it. When the watcher falls behind it gets a new
+  // snapshot with `resync` set, then the events after that one. The stream ends after the node
+  // stopped. A watcher that keeps falling behind is disconnected with RESOURCE_EXHAUSTED.
+  rpc Watch(WatchRequest) returns (stream WatchItem);
+  // Stop the whole node, the same clean shutdown as Ctrl-C. Answers once the request is queued.
+  rpc Stop(StopRequest) returns (StopReply);
+}
+
+message StatusRequest {}
+
+message WatchRequest {}
+
+message StopRequest {
+  // How long the node keeps processing events after the strategies stopped; 0 for the default (10 s).
+  uint32 post_stop_delay_ms = 1;
+}
+
+message StopReply {
+  bool accepted = 1;
+  // Why not, when it was not accepted.
+  string reason = 2;
+}
+
+message WatchItem {
+  oneof item {
+    Snapshot snapshot = 1;
+    Event event = 2;
+  }
+  // On a snapshot: the watcher lost events and this replaces what it holds.
+  bool resync = 3;
+}
+
+message Event {
+  // 1, 2, 3, ... without gaps.
+  uint64 sequence = 1;
+  // Nanoseconds since the epoch, the node's clock.
+  uint64 ts_event = 2;
+  // account, order, position, performance, valuation_quality, note, error or node_state.
+  string kind = 3;
+  // The account, strategy or component the event is about.
+  string subject = 4;
+  string text = 5;
+  string payload_json = 6;
+}
+
+message Snapshot {
+  // The sequence number of the last event before this snapshot.
+  uint64 sequence = 1;
+  uint64 ts_event = 2;
+  // created, starting, running, stopping or stopped.
+  string node_state = 3;
+  // active, halted or reducing.
+  string trading_state = 4;
+  repeated string startup_failures = 5;
+  repeated Account accounts = 6;
+  repeated Position positions = 7;
+  repeated Order orders = 8;
+  repeated Strategy strategies = 9;
+}
+
+message Account {
+  string id = 1;
+  string type = 2;
+  string base_currency = 3;
+  repeated Balance balances = 4;
+  // Per currency, as the portfolio values the account.
+  repeated Totals by_currency = 5;
+  // Everything converted into the base currency; absent without a base currency or a rate.
+  Totals in_base = 6;
+  bool uses_stale_rate = 7;
+  repeated string stale_instruments = 8;
+  repeated string unpriced_instruments = 9;
+}
+
+message Balance {
+  string currency = 1;
+  string total = 2;
+  string locked = 3;
+  string free = 4;
+}
+
+message Totals {
+  string currency = 1;
+  string balance = 2;
+  string unrealized_pnl = 3;
+  string market_value = 4;
+  string equity = 5;
+  string margin_init = 6;
+  string margin_maint = 7;
+  string net_exposure = 8;
+}
+
+message Position {
+  string id = 1;
+  string strategy = 2;
+  string instrument = 3;
+  string account = 4;
+  // long, short or flat.
+  string side = 5;
+  string quantity = 6;
+  string avg_px_open = 7;
+  uint64 ts_opened = 8;
+}
+
+message Order {
+  string client_order_id = 1;
+  string strategy = 2;
+  string instrument = 3;
+  string side = 4;
+  string status = 5;
+  string quantity = 6;
+  string filled = 7;
+  string avg_px = 8;
+}
+
+message Strategy {
+  string id = 1;
+  string state = 2;
+}

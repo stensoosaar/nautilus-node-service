@@ -1,0 +1,70 @@
+//
+//  Report.swift
+//
+//  How `nt status` and `nt watch` print what the service sends.
+//
+
+import Foundation
+
+enum Report {
+
+	static func time(_ ns: UInt64) -> String {
+		ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: Double(ns) / 1_000_000_000))
+	}
+
+	/// One line per event: `#sequence time kind subject: text`.
+	static func line(_ event: Nt_Event) -> String {
+		let subject = event.subject.isEmpty ? "" : " \(event.subject)"
+		return "#\(event.sequence) \(time(event.tsEvent)) \(event.kind)\(subject): \(event.text)"
+	}
+
+	/// What a watch item prints: an event as one line, a snapshot as the whole report.
+	static func item(_ item: Nt_WatchItem) -> String {
+		switch item.item {
+		case .snapshot(let snapshot)?:
+			return (item.resync ? "resync: events were lost, state again\n" : "") + self.snapshot(snapshot)
+		case .event(let event)?:
+			return line(event)
+		case nil:
+			return ""
+		}
+	}
+
+	static func snapshot(_ s: Nt_Snapshot) -> String {
+		var lines: [String] = []
+		lines.append("node \(s.nodeState), trading \(s.tradingState), at event #\(s.sequence) \(time(s.tsEvent))")
+		for failure in s.startupFailures { lines.append("  startup failed: \(failure)") }
+
+		lines.append("strategies: \(s.strategies.isEmpty ? "none" : s.strategies.map { "\($0.id) \($0.state)" }.joined(separator: ", "))")
+
+		for account in s.accounts {
+			let base = account.baseCurrency.isEmpty ? "no base currency" : "base \(account.baseCurrency)"
+			lines.append("account \(account.id) (\(account.type), \(base))")
+			for balance in account.balances {
+				lines.append("  \(balance.currency): total \(balance.total), locked \(balance.locked), free \(balance.free)")
+			}
+			for totals in account.byCurrency {
+				lines.append("  \(totals.currency) valued: equity \(totals.equity), unrealized pnl \(totals.unrealizedPnl), "
+					+ "market value \(totals.marketValue), net exposure \(totals.netExposure)")
+			}
+			if account.hasInBase {
+				let totals = account.inBase
+				lines.append("  in \(totals.currency): equity \(totals.equity), unrealized pnl \(totals.unrealizedPnl)"
+					+ (account.usesStaleRate ? " (a rate is not current)" : ""))
+			}
+			if !account.staleInstruments.isEmpty { lines.append("  stale prices: \(account.staleInstruments.joined(separator: ", "))") }
+			if !account.unpricedInstruments.isEmpty { lines.append("  no price yet: \(account.unpricedInstruments.joined(separator: ", "))") }
+		}
+
+		lines.append("positions: \(s.positions.count)")
+		for p in s.positions {
+			lines.append("  \(p.strategy) \(p.instrument): \(p.side) \(p.quantity) at \(p.avgPxOpen) (\(p.account))")
+		}
+		lines.append("open orders: \(s.orders.count)")
+		for o in s.orders {
+			let avg = o.avgPx.isEmpty ? "" : " avg \(o.avgPx)"
+			lines.append("  \(o.clientOrderID) \(o.strategy) \(o.instrument): \(o.side) \(o.quantity), \(o.status), filled \(o.filled)\(avg)")
+		}
+		return lines.joined(separator: "\n")
+	}
+}
