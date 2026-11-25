@@ -1,0 +1,136 @@
+//
+//  ControlServiceTests.swift
+//
+//  The control service against a live kernel (a `LiveClock`, no clients, no strategies) over the
+//  in-process transport: the same service code and generated client as over a socket, without a
+//  port. Events are made with engine errors, which pass through the kernel like any other.
+//
+
+import Foundation
+import GRPCCore
+import GRPCInProcessTransport
+import NautilusTrader
+import NautilusTraderControl
+import Testing
+@testable import NodeService
+
+private func waitUntil(_ condition: @Sendable () async -> Bool) async -> Bool {
+	for _ in 0..<600 {
+		if await condition() { return true }
+		try? await Task.sleep(for: .milliseconds(5))
+	}
+	return await condition()
+}
+
+private func errorInput(_ message: String) -> KernelInput {
+	.engineError(EngineError(component: "Test", message: message, tsEvent: 1))
+}
+
+/// Runs `body` with a started node and a connected client; stops the node afterwards.
+private func withNode(
+	policy: WatchPolicy = WatchPolicy(),
+	_ body: @Sendable (Kernel, Nt_Control.Client<InProcessTransport.Client>) async throws -> Void
+) async throws {
+	let kernel = try Kernel(config: KernelConfig(traderId: "TESTER-001"), clock: LiveClock())
+	let loop = Task { await kernel.run() }
+	#expect(await waitUntil { await kernel.nodeState == .running })
+
+	let transport = InProcessTransport()
+	do {
+		try await withGRPCServer(
+			transport: transport.server,
+			services: [ControlService(control: NodeControl(kernel: kernel), policy: policy)]
+		) { _ in
+			try await withGRPCClient(transport: transport.client) { client in
+				try await body(kernel, Nt_Control.Client(wrapping: client))
+			}
+		}
+	} catch {
+		kernel.stop(postStopDelay: .milliseconds(100))
+		await loop.value
+		throw error
+	}
+	kernel.stop(postStopDelay: .milliseconds(100))
+	await loop.value
+}
+
+@Suite("Control service")
+struct ControlServiceTests {
+
+	@Test(.timeLimit(.minutes(1)))
+	func statusReportsTheRunningNode() async throws {
+		try await withNode { _, control in
+			let snapshot = try await control.status(Nt_StatusRequest())
+			#expect(snapshot.nodeState == "running")
+			#expect(snapshot.accounts.isEmpty)
+			#expect(snapshot.positions.isEmpty)
+			#expect(snapshot.orders.isEmpty)
+		}
+	}
+
+	@Test(.timeLimit(.minutes(1)))
+	func aWatchStartsWithTheSnapshotAndFollowsTheEvents() async throws {
+		try await withNode { kernel, control in
+			try await control.watch(Nt_WatchRequest()) { response in
+				var iterator = response.messages.makeAsyncIterator()
+
+				guard case .snapshot(let snapshot)? = try await iterator.next()?.item else {
+					Issue.record("the first item is not a snapshot")
+					return
+				}
+				#expect(snapshot.nodeState == "running")
+
+				kernel.inbox.send(errorInput("hello"))
+				guard case .event(let event)? = try await iterator.next()?.item else {
+					Issue.record("no event after the snapshot")
+					return
+				}
+				#expect(event.sequence == snapshot.sequence + 1)
+				#expect(event.kind == "error")
+				#expect(event.text.contains("hello"))
+			}
+		}
+	}
+
+	@Test(.timeLimit(.minutes(1)))
+	func stopIsAcceptedAndTheWatchEndsWhenTheNodeHasStopped() async throws {
+		try await withNode { _, control in
+			try await control.watch(Nt_WatchRequest()) { response in
+				var iterator = response.messages.makeAsyncIterator()
+				_ = try await iterator.next()   // the snapshot
+
+				let reply = try await control.stop(Nt_StopRequest.with { $0.postStopDelayMs = 100 })
+				#expect(reply.accepted)
+
+				var states: [String] = []
+				while let item = try await iterator.next() {
+					if case .event(let event)? = item.item, event.kind == "node_state" { states.append(event.text) }
+				}
+				#expect(states.last?.contains("stopped") == true)
+			}
+
+			let again = try await control.stop(Nt_StopRequest())
+			#expect(!again.accepted)
+			#expect(!again.reason.isEmpty)
+		}
+	}
+
+	@Test(.timeLimit(.minutes(1)))
+	func aWatcherThatDoesNotReadIsDisconnectedWithResourceExhausted() async throws {
+		let policy = WatchPolicy(queueSize: 4, maxResyncs: 1, resyncWindow: .seconds(60), stallTimeout: .seconds(1))
+		try await withNode(policy: policy) { kernel, control in
+			do {
+				try await control.watch(Nt_WatchRequest()) { response in
+					var iterator = response.messages.makeAsyncIterator()
+					_ = try await iterator.next()   // the snapshot, then nothing is read for a while
+					for number in 0..<2_000 { kernel.inbox.send(errorInput("flood \(number)")) }
+					try await Task.sleep(for: .seconds(3))
+					while try await iterator.next() != nil {}
+					Issue.record("the watcher was not disconnected")
+				}
+			} catch let error as RPCError {
+				#expect(error.code == .resourceExhausted)
+			}
+		}
+	}
+}
