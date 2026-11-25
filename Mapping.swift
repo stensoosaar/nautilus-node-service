@@ -42,7 +42,7 @@ enum Mapping {
 		}
 	}
 
-	static func makeAccount(_ account: AccountSnapshot) -> Nt_Account {
+	static func makeAccount(_ account: NodeAccount) -> Nt_Account {
 		Nt_Account.with {
 			$0.id = account.accountId.rawValue
 			$0.type = account.type.rawValue
