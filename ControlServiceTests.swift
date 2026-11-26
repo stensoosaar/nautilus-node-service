@@ -54,6 +54,26 @@ private func withNode(
 	await loop.value
 }
 
+@Suite("Event mapping")
+struct EventMappingTests {
+
+	@Test func anAdapterStatusBecomesAConnectionEvent() {
+		let status = AdapterStatus(source: "IB", link: "broker", kind: "reconnected", tsEvent: 9)
+		let event = Mapping.makeEvent(NodeEvent(sequence: 4, tsEvent: 9, payload: .adapterStatus(status)))
+		#expect(event.kind == "connection")
+		#expect(event.subject == "IB.broker")
+		#expect(event.text == "IB broker: reconnected")
+		#expect(event.sequence == 4)
+		#expect(event.payloadJson.contains("\"kind\":\"reconnected\""))
+	}
+
+	@Test func theDetailFollowsInBrackets() {
+		let status = AdapterStatus(source: "IB", link: "marketData", kind: "lost", detail: "connection closed", tsEvent: 1)
+		let event = Mapping.makeEvent(NodeEvent(sequence: 1, tsEvent: 1, payload: .adapterStatus(status)))
+		#expect(event.text == "IB marketData: lost (connection closed)")
+	}
+}
+
 @Suite("Control service")
 struct ControlServiceTests {
 
