@@ -30,12 +30,22 @@ enum Report {
 		}
 	}
 
-	static func snapshot(_ s: Nt_Snapshot) -> String {
+	/// The first lines of a snapshot: the node's and trading state, startup failures, strategies.
+	private static func head(_ s: Nt_Snapshot) -> [String] {
 		var lines: [String] = []
 		lines.append("node \(s.nodeState), trading \(s.tradingState), at event #\(s.sequence) \(time(s.tsEvent))")
 		for failure in s.startupFailures { lines.append("  startup failed: \(failure)") }
-
 		lines.append("strategies: \(s.strategies.isEmpty ? "none" : s.strategies.map { "\($0.id) \($0.state)" }.joined(separator: ", "))")
+		return lines
+	}
+
+	/// What `nt status` adds to the process line: the head and the counts, no accounts or lists.
+	static func summary(_ s: Nt_Snapshot) -> String {
+		(head(s) + ["positions: \(s.positions.count), open orders: \(s.orders.count)"]).joined(separator: "\n")
+	}
+
+	static func snapshot(_ s: Nt_Snapshot) -> String {
+		var lines = head(s)
 
 		for account in s.accounts {
 			let base = account.baseCurrency.isEmpty ? "no base currency" : "base \(account.baseCurrency)"

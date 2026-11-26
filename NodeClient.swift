@@ -1,7 +1,7 @@
 //
 //  NodeClient.swift
 //
-//  The client behind `nt status`, `nt watch` and `nt stop`: one connection per call, plain text.
+//  The client behind `nt status`, `nt watch`, `nt start` and `nt stop`: one connection per call, plain text.
 //  What comes back is text for a terminal; the generated message types stay inside this target.
 //
 
@@ -27,6 +27,13 @@ public struct NodeClient: Sendable {
 	public func status() async throws -> String {
 		try await withClient { client in
 			Report.snapshot(try await Nt_Control.Client(wrapping: client).status(Nt_StatusRequest(), options: Self.answerOptions))
+		}
+	}
+
+	/// The node's state in a few lines: node and trading state, strategies, counts of positions and orders.
+	public func summary() async throws -> String {
+		try await withClient { client in
+			Report.summary(try await Nt_Control.Client(wrapping: client).status(Nt_StatusRequest(), options: Self.answerOptions))
 		}
 	}
 
