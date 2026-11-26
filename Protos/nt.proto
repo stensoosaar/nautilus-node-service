@@ -48,7 +48,7 @@ message Event {
   uint64 sequence = 1;
   // Nanoseconds since the epoch, the node's clock.
   uint64 ts_event = 2;
-  // account, order, position, performance, valuation_quality, note, error or node_state.
+  // account, order, position, performance, valuation_quality, note, error, connection or node_state.
   string kind = 3;
   // The account, strategy or component the event is about.
   string subject = 4;

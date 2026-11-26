@@ -170,6 +170,11 @@ enum Mapping {
 		case .nodeState(let state):
 			kind = "node_state"
 			text = state.rawValue
+		case .adapterStatus(let status):
+			kind = "connection"
+			subject = "\(status.source).\(status.link)"
+			text = "\(status.source) \(status.link): \(status.kind)" + (status.detail.isEmpty ? "" : " (\(status.detail))")
+			payload = json(status)
 		}
 
 		return Nt_Event.with {
