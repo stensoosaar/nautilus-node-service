@@ -12,12 +12,21 @@ import GRPCNIOTransportHTTP2
 public struct NodeClient: Sendable {
 	public let address: NodeAddress
 
+	/// How long `status` and `stop` wait for an answer before giving up (`watch` has no limit).
+	public static let answerTimeout: Duration = .seconds(10)
+
 	public init(address: NodeAddress) { self.address = address }
+
+	private static var answerOptions: CallOptions {
+		var options = CallOptions.defaults
+		options.timeout = answerTimeout
+		return options
+	}
 
 	/// The node's state now, as a report.
 	public func status() async throws -> String {
 		try await withClient { client in
-			Report.snapshot(try await Nt_Control.Client(wrapping: client).status(Nt_StatusRequest()))
+			Report.snapshot(try await Nt_Control.Client(wrapping: client).status(Nt_StatusRequest(), options: Self.answerOptions))
 		}
 	}
 
@@ -40,7 +49,7 @@ public struct NodeClient: Sendable {
 			request.postStopDelayMs = UInt32(clamping: parts.seconds * 1_000 + parts.attoseconds / 1_000_000_000_000_000)
 		}
 		let reply = try await withClient { [request] client in
-			try await Nt_Control.Client(wrapping: client).stop(request)
+			try await Nt_Control.Client(wrapping: client).stop(request, options: Self.answerOptions)
 		}
 		return reply.accepted ? "stop accepted" : "stop not accepted: \(reply.reason)"
 	}
