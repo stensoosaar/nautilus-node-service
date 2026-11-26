@@ -51,7 +51,7 @@ public struct NodeClient: Sendable {
 		let target: any ResolvableTarget
 		switch address {
 		case .tcp(let host, let port):
-			target = host.contains(":") ? .ipv6(host: host, port: port) : .ipv4(host: host, port: port)
+			target = host.contains(":") ? .ipv6(address: host, port: port) : .ipv4(address: host, port: port)
 		case .unixSocket(let path):
 			target = .unixDomainSocket(path: path)
 		}
