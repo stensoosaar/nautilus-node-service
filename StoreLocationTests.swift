@@ -13,36 +13,36 @@ struct StoreLocationTests {
 
 	private let home = URL(fileURLWithPath: "/tmp/nt-home", isDirectory: true)
 
-	@Test func aNameIsAFileInTheStoresFolderOfTheHome() {
-		#expect(StoreLocation.url(for: "default", home: home).path == "/tmp/nt-home/stores/default.duckdb")
-		#expect(StoreLocation.url(for: "paper-eu", home: home).path == "/tmp/nt-home/stores/paper-eu.duckdb")
+	@Test func theStoresWithANameAreInTheStoresFolderOfTheHome() {
+		#expect(StoreLocation.directory(home: home).path == "/tmp/nt-home/stores")
 		#expect(StoreLocation.defaultName == "default")
-	}
-
-	@Test func aPathIsTakenAsItIs() {
-		#expect(StoreLocation.url(for: "/data/x.duckdb", home: home).path == "/data/x.duckdb")
-		// A relative path is relative to the current folder.
-		#expect(StoreLocation.url(for: "x.duckdb", home: home).path == URL(fileURLWithPath: "x.duckdb").path)
-		#expect(StoreLocation.url(for: "sub/store", home: home).lastPathComponent == "store")
-	}
-
-	@Test func aTildeIsExpanded() {
-		let url = StoreLocation.url(for: "~/stores/x.duckdb", home: home)
-		#expect(!url.path.contains("~"))
-		#expect(url.path.hasSuffix("/stores/x.duckdb"))
 	}
 
 	@Test func whatIsAPathAndWhatIsAName() {
 		#expect(!StoreLocation.isPath("default"))
+		#expect(!StoreLocation.isPath("paper-eu"))
 		#expect(StoreLocation.isPath("a/b"))
 		#expect(StoreLocation.isPath("x.duckdb"))
 		#expect(StoreLocation.isPath("~"))
 	}
 
-	@Test func aNameNeedsNoFolderAndABadNameIsRefused() {
-		#expect(StoreLocation.problem(with: "default", home: home) == nil)
-		#expect(StoreLocation.problem(with: "", home: home) != nil)
-		#expect(StoreLocation.problem(with: ".hidden", home: home) != nil)
+	@Test func aNameStaysAName() {
+		#expect(StoreLocation.choice(for: "default") == .named("default"))
+	}
+
+	@Test func aPathIsTakenAsItIs() {
+		#expect(StoreLocation.choice(for: "/data/x.duckdb") == .file(URL(fileURLWithPath: "/data/x.duckdb")))
+		// A relative path is relative to the current folder.
+		#expect(StoreLocation.choice(for: "x.duckdb") == .file(URL(fileURLWithPath: "x.duckdb")))
+	}
+
+	@Test func aTildeIsExpanded() throws {
+		guard case .file(let url) = StoreLocation.choice(for: "~/stores/x.duckdb") else {
+			Issue.record("a path was expected")
+			return
+		}
+		#expect(!url.path.contains("~"))
+		#expect(url.path.hasSuffix("/stores/x.duckdb"))
 	}
 
 	@Test func aPathNeedsItsFolderAndMustNotBeAFolder() throws {
@@ -50,8 +50,10 @@ struct StoreLocationTests {
 		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 		defer { try? FileManager.default.removeItem(at: directory) }
 
-		#expect(StoreLocation.problem(with: directory.appendingPathComponent("new.duckdb").path, home: home) == nil)
-		#expect(StoreLocation.problem(with: directory.appendingPathComponent("missing/new.duckdb").path, home: home)?.contains("does not exist") == true)
-		#expect(StoreLocation.problem(with: directory.path + "/", home: home)?.contains("is a folder") == true)
+		#expect(StoreLocation.problem(withPath: directory.appendingPathComponent("new.duckdb").path) == nil)
+		#expect(StoreLocation.problem(withPath: directory.appendingPathComponent("missing/new.duckdb").path)?.contains("does not exist") == true)
+		#expect(StoreLocation.problem(withPath: directory.path + "/")?.contains("is a folder") == true)
+		// A name has no folder to check.
+		#expect(StoreLocation.problem(withPath: "default") == nil)
 	}
 }
