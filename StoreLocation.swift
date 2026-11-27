@@ -1,11 +1,13 @@
 //
 //  StoreLocation.swift
 //
-//  Where the cache store of a run is (`--store`). The value is a name or a path:
-//    - a name (no `/`, not ending in `.duckdb`) is `<name>.duckdb` in `stores` under the nt home
+//  What `--store` says, before a store is opened. The value is a name or a path:
+//    - a name (no `/`, no `~`, not ending in `.duckdb`) is a store of the library by name
+//      (`DuckDBCacheStore(name:directory:)`), kept in `directory()`: `stores` under the nt home
 //      (`$NT_HOME`, else `~/.nt`, the folder of the node's log and process record);
-//    - anything else is a path, `~` expanded, relative to the current folder.
-//  The default is the store called `default`.
+//    - anything else is a file of the caller's, `~` expanded, relative to the current folder.
+//  The default is the store called `default`. Which names are acceptable is the library's business
+//  (`DuckDBCacheStore.problem(withName:)`); this decides which of the two a value is, and checks a path.
 //
 
 import Foundation
@@ -14,6 +16,12 @@ public enum StoreLocation {
 
 	/// The store a run keeps when `--store` is not given.
 	public static let defaultName = "default"
+
+	/// What `--store` named.
+	public enum Choice: Sendable, Equatable {
+		case named(String)
+		case file(URL)
+	}
 
 	/// Where the stores with a name are kept.
 	public static func directory(home: URL? = nil) -> URL {
@@ -25,22 +33,14 @@ public enum StoreLocation {
 		text.contains("/") || text.hasSuffix(".duckdb") || text.hasPrefix("~")
 	}
 
-	/// The file of the store `text` names. Nothing is created.
-	public static func url(for text: String, home: URL? = nil) -> URL {
-		if isPath(text) {
-			return URL(fileURLWithPath: (text as NSString).expandingTildeInPath)
-		}
-		return directory(home: home).appendingPathComponent(text + ".duckdb")
+	public static func choice(for text: String) -> Choice {
+		isPath(text) ? .file(URL(fileURLWithPath: (text as NSString).expandingTildeInPath)) : .named(text)
 	}
 
-	/// Why `text` cannot be a store, nil when it can: a name that is only dots, a path whose folder is
-	/// missing, a path that is a folder.
-	public static func problem(with text: String, home: URL? = nil) -> String? {
-		if text.isEmpty { return "give a store name or a file." }
-		let file = url(for: text, home: home)
-		if !isPath(text) {
-			return text.hasPrefix(".") ? "a store name does not start with a dot: \(text)" : nil
-		}
+	/// Why the path `text` cannot be a store file, nil when it can: its folder is missing, or it is a
+	/// folder. (A name's folder is made when the store is opened.)
+	public static func problem(withPath text: String) -> String? {
+		guard case .file(let file) = choice(for: text) else { return nil }
 		var isDirectory: ObjCBool = false
 		let folder = file.deletingLastPathComponent().path
 		guard FileManager.default.fileExists(atPath: folder, isDirectory: &isDirectory), isDirectory.boolValue else {
