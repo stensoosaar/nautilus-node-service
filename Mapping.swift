@@ -39,6 +39,12 @@ enum Mapping {
 			$0.positions = snapshot.positions.map(makePosition)
 			$0.orders = snapshot.orders.map(makeOrder)
 			$0.strategies = snapshot.strategies.map(makeStrategy)
+			$0.watchlists = snapshot.watchlists.sorted { $0.key.rawValue < $1.key.rawValue }.map { strategy, instruments in
+				Nt_Watchlist.with {
+					$0.strategy = strategy.rawValue
+					$0.instruments = instruments.map(\.description)
+				}
+			}
 		}
 	}
 

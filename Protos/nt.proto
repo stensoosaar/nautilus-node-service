@@ -69,6 +69,13 @@ message Snapshot {
   repeated Position positions = 7;
   repeated Order orders = 8;
   repeated Strategy strategies = 9;
+  // Each strategy's watchlist now (held instruments first, then the selection), by strategy id.
+  repeated Watchlist watchlists = 10;
+}
+
+message Watchlist {
+  string strategy = 1;
+  repeated string instruments = 2;
 }
 
 message Account {

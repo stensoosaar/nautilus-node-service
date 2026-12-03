@@ -46,6 +46,10 @@ enum Report {
 
 	static func snapshot(_ s: Nt_Snapshot) -> String {
 		var lines = head(s)
+		for watchlist in s.watchlists {
+			lines.append("watchlist \(watchlist.strategy) (\(watchlist.instruments.count)): "
+				+ (watchlist.instruments.isEmpty ? "empty" : watchlist.instruments.joined(separator: " ")))
+		}
 
 		for account in s.accounts {
 			let base = account.baseCurrency.isEmpty ? "no base currency" : "base \(account.baseCurrency)"
