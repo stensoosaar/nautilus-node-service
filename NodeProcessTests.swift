@@ -124,4 +124,18 @@ struct NodeSummaryTests {
 		#expect(lines.last == "positions: 0, open orders: 0")
 		#expect(!text.contains("account"))
 	}
+
+	@Test func theSnapshotListsTheWatchlistsTheSummaryDoesNot() {
+		var snapshot = Nt_Snapshot()
+		snapshot.nodeState = "running"
+		snapshot.tradingState = "active"
+		snapshot.watchlists = [
+			Nt_Watchlist.with { $0.strategy = "MB-001"; $0.instruments = ["XNAS:NVDA.USD", "XNYS:GE.USD"] },
+			Nt_Watchlist.with { $0.strategy = "S-002" },
+		]
+		let lines = Report.snapshot(snapshot).split(separator: "\n").map(String.init)
+		#expect(lines.contains("watchlist MB-001 (2): XNAS:NVDA.USD XNYS:GE.USD"))
+		#expect(lines.contains("watchlist S-002 (0): empty"))
+		#expect(!Report.summary(snapshot).contains("watchlist"))
+	}
 }
