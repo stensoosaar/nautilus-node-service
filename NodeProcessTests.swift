@@ -139,6 +139,20 @@ struct NodeSummaryTests {
 		#expect(!Report.summary(snapshot).contains("watchlist"))
 	}
 
+	@Test func theSummaryShowsTheLinesAndWarnsOfTheUnresolvedInstruments() {
+		var snapshot = Nt_Snapshot()
+		snapshot.nodeState = "running"
+		snapshot.tradingState = "active"
+		snapshot.lines = [Nt_Lines.with {
+			$0.client = "TWS"; $0.capacity = 100; $0.inUse = 100; $0.notSubscribed = ["XNAS:A.USD", "XNAS:B.USD"]
+		}]
+		snapshot.unresolved = [Nt_Unresolved.with { $0.instrument = "XNYS:BRK.B.USD"; $0.reason = "IB 200 No security definition" }]
+		let lines = Report.summary(snapshot).split(separator: "\n").map(String.init)
+		#expect(lines.contains("lines TWS: 100 of 100 in use, 2 watched without a line: XNAS:A.USD XNAS:B.USD"), "\(lines)")
+		#expect(lines.contains("warning: 1 instrument not resolved, left out:"))
+		#expect(lines.contains("  XNYS:BRK.B.USD: IB 200 No security definition"))
+	}
+
 	@Test func aStrategyShowsItsWarmUpStageWhenItHasOne() {
 		var snapshot = Nt_Snapshot()
 		snapshot.nodeState = "running"
