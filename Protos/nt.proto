@@ -136,4 +136,7 @@ message Order {
 message Strategy {
   string id = 1;
   string state = 2;
+  // Where the strategy is on its way to trading, in its own words (`collecting prices`, `trading`); empty when it
+  // says nothing.
+  string stage = 3;
 }

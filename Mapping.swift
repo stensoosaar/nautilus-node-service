@@ -117,6 +117,7 @@ enum Mapping {
 	static func makeStrategy(_ strategy: StrategySnapshot) -> Nt_Strategy {
 		Nt_Strategy.with {
 			$0.id = strategy.id.rawValue
+			$0.stage = strategy.stage ?? ""
 			switch strategy.state {
 			case .ready: $0.state = "ready"
 			case .running: $0.state = "running"

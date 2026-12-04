@@ -30,12 +30,17 @@ enum Report {
 		}
 	}
 
+	/// `MB-001 running (collecting prices)`: the state, and the stage when the strategy says one.
+	static func strategy(_ s: Nt_Strategy) -> String {
+		"\(s.id) \(s.state)" + (s.stage.isEmpty ? "" : " (\(s.stage))")
+	}
+
 	/// The first lines of a snapshot: the node's and trading state, startup failures, strategies.
 	private static func head(_ s: Nt_Snapshot) -> [String] {
 		var lines: [String] = []
 		lines.append("node \(s.nodeState), trading \(s.tradingState), at event #\(s.sequence) \(time(s.tsEvent))")
 		for failure in s.startupFailures { lines.append("  startup failed: \(failure)") }
-		lines.append("strategies: \(s.strategies.isEmpty ? "none" : s.strategies.map { "\($0.id) \($0.state)" }.joined(separator: ", "))")
+		lines.append("strategies: \(s.strategies.isEmpty ? "none" : s.strategies.map(strategy).joined(separator: ", "))")
 		return lines
 	}
 
