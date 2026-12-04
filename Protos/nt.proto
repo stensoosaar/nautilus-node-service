@@ -71,6 +71,23 @@ message Snapshot {
   repeated Strategy strategies = 9;
   // Each strategy's watchlist now (held instruments first, then the selection), by strategy id.
   repeated Watchlist watchlists = 10;
+  // Each data client with a line limit.
+  repeated Lines lines = 11;
+  // Instruments the adapter could not identify, with the reason, by instrument id.
+  repeated Unresolved unresolved = 12;
+}
+
+message Lines {
+  string client = 1;
+  int64 capacity = 2;
+  int64 in_use = 3;
+  // Watched instruments left without a line, most important first.
+  repeated string not_subscribed = 4;
+}
+
+message Unresolved {
+  string instrument = 1;
+  string reason = 2;
 }
 
 message Watchlist {

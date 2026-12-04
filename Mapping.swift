@@ -45,6 +45,20 @@ enum Mapping {
 					$0.instruments = instruments.map(\.description)
 				}
 			}
+			$0.lines = snapshot.lines.map { line in
+				Nt_Lines.with {
+					$0.client = "\(line.client)"
+					$0.capacity = Int64(line.capacity)
+					$0.inUse = Int64(line.inUse)
+					$0.notSubscribed = line.notSubscribed.map(\.description)
+				}
+			}
+			$0.unresolved = snapshot.unresolved.sorted { "\($0.key)" < "\($1.key)" }.map { instrument, reason in
+				Nt_Unresolved.with {
+					$0.instrument = instrument.description
+					$0.reason = reason
+				}
+			}
 		}
 	}
 

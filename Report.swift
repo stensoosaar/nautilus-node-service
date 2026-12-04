@@ -35,12 +35,25 @@ enum Report {
 		"\(s.id) \(s.state)" + (s.stage.isEmpty ? "" : " (\(s.stage))")
 	}
 
-	/// The first lines of a snapshot: the node's and trading state, startup failures, strategies.
+	/// `lines TWS: 47 of 100 in use, 2 watched without a line: XNAS:A.USD XNAS:B.USD`.
+	static func lines(_ l: Nt_Lines) -> String {
+		"lines \(l.client): \(l.inUse) of \(l.capacity) in use"
+			+ (l.notSubscribed.isEmpty ? "" : ", \(l.notSubscribed.count) watched without a line: "
+				+ l.notSubscribed.joined(separator: " "))
+	}
+
+	/// The first lines of a snapshot: the node's and trading state, startup failures, strategies, data lines and
+	/// the instruments the adapter could not identify.
 	private static func head(_ s: Nt_Snapshot) -> [String] {
 		var lines: [String] = []
 		lines.append("node \(s.nodeState), trading \(s.tradingState), at event #\(s.sequence) \(time(s.tsEvent))")
 		for failure in s.startupFailures { lines.append("  startup failed: \(failure)") }
 		lines.append("strategies: \(s.strategies.isEmpty ? "none" : s.strategies.map(strategy).joined(separator: ", "))")
+		lines += s.lines.map(self.lines)
+		if !s.unresolved.isEmpty {
+			lines.append("warning: \(s.unresolved.count) instrument\(s.unresolved.count == 1 ? "" : "s") not resolved, left out:")
+			lines += s.unresolved.map { "  \($0.instrument): \($0.reason)" }
+		}
 		return lines
 	}
 
