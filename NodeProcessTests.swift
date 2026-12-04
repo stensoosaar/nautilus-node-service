@@ -138,4 +138,16 @@ struct NodeSummaryTests {
 		#expect(lines.contains("watchlist S-002 (0): empty"))
 		#expect(!Report.summary(snapshot).contains("watchlist"))
 	}
+
+	@Test func aStrategyShowsItsWarmUpStageWhenItHasOne() {
+		var snapshot = Nt_Snapshot()
+		snapshot.nodeState = "running"
+		snapshot.tradingState = "active"
+		snapshot.strategies = [
+			Nt_Strategy.with { $0.id = "MB-001"; $0.state = "running"; $0.stage = "collecting prices" },
+			Nt_Strategy.with { $0.id = "S-002"; $0.state = "running" },
+		]
+		let lines = Report.summary(snapshot).split(separator: "\n").map(String.init)
+		#expect(lines.contains("strategies: MB-001 running (collecting prices), S-002 running"), "\(lines)")
+	}
 }
