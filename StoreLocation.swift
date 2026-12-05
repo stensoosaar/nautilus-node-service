@@ -23,6 +23,14 @@ public enum StoreLocation {
 		case file(URL)
 	}
 
+	/// The run catalog `nt` keeps when `--catalog` is not given (`DuckDBRunCatalog`, `docs/backtest-design.md` 5.25).
+	public static let defaultCatalog = "catalog"
+
+	/// Where run catalogs are kept: the nt home itself (`<home>/<catalog>.duckdb`, its runs in `<home>/<catalog>-runs/`).
+	public static func catalogDirectory(home: URL? = nil) -> URL {
+		home ?? NodeFiles.defaultHome()
+	}
+
 	/// Where the stores with a name are kept.
 	public static func directory(home: URL? = nil) -> URL {
 		(home ?? NodeFiles.defaultHome()).appendingPathComponent("stores", isDirectory: true)
