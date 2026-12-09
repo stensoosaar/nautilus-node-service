@@ -172,8 +172,8 @@ enum Mapping {
 		case .performance(let performance):
 			kind = "performance"
 			subject = performance.accountId.rawValue
-			let pnl = performance.totalPnl.map { "\($0.amount) \($0.currency.code)" } ?? "n/a"
-			text = "\(performance.accountId): total pnl \(pnl), \(performance.tradeCount) trades, valuation \(performance.quality)"
+			text = "\(performance.accountId) \(ReportText.day(performance.tsEvent)): \(ProgressText.figures(performance)), "
+				+ "\(performance.tradeCount) trades, valuation \(performance.quality)"
 			payload = json(performance)
 		case .valuationQuality(let change):
 			kind = "valuation_quality"
