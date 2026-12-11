@@ -9,6 +9,7 @@
 
 import Foundation
 import GRPCCore
+import NautilusTrader
 import NautilusTraderControl
 
 struct ControlService: Nt_Control.SimpleServiceProtocol {
@@ -17,6 +18,13 @@ struct ControlService: Nt_Control.SimpleServiceProtocol {
 
 	func status(request: Nt_StatusRequest, context: ServerContext) async throws -> Nt_Snapshot {
 		Mapping.makeSnapshot(await control.snapshot(), info: control.info)
+	}
+
+	func equityCurve(request: Nt_EquityCurveRequest, context: ServerContext) async throws -> Nt_EquityCurveReply {
+		guard let curve = await control.equityCurve(for: AccountId(rawValue: request.account)) else {
+			throw RPCError(code: .notFound, message: "the node has no account \(request.account)")
+		}
+		return Mapping.makeEquityCurve(curve)
 	}
 
 	func watch(request: Nt_WatchRequest, response: RPCWriter<Nt_WatchItem>, context: ServerContext) async throws {

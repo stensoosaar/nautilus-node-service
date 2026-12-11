@@ -17,6 +17,9 @@ service Control {
   rpc Watch(WatchRequest) returns (stream WatchItem);
   // Stop the whole node, the same clean shutdown as Ctrl-C. Answers once the request is queued.
   rpc Stop(StopRequest) returns (StopReply);
+  // An account's equity curve so far and its closed trades, at a sequence number: a watch's `equity` events after it
+  // continue the curve (docs/tearsheet-design.md, P1/P3). NOT_FOUND for an account the node does not have.
+  rpc EquityCurve(EquityCurveRequest) returns (EquityCurveReply);
 }
 
 message StatusRequest {}
@@ -173,4 +176,48 @@ message Strategy {
   // Where the strategy is on its way to trading, in its own words (`collecting prices`, `trading`); empty when it
   // says nothing.
   string stage = 3;
+}
+
+message EquityCurveRequest {
+  string account = 1;
+}
+
+message EquityCurveReply {
+  string account = 1;
+  // The sequence number of the last event before the curve was taken.
+  uint64 sequence = 2;
+  // Oldest first: this run's points.
+  repeated EquityPoint points = 3;
+  // Closed positions and the finished cycles of reopened ones.
+  repeated ClosedTrade closed_trades = 4;
+}
+
+message EquityPoint {
+  uint64 ts_event = 1;
+  // In the account's reporting currency; empty when there is none (several currencies, no base or rate).
+  string equity = 2;
+  string currency = 3;
+  repeated Amount by_currency = 4;
+  // fresh, stale or unpriced.
+  string quality = 5;
+}
+
+message Amount {
+  string amount = 1;
+  string currency = 2;
+}
+
+message ClosedTrade {
+  string position_id = 1;
+  string strategy = 2;
+  string instrument = 3;
+  // buy or sell: the side that opened it.
+  string entry = 4;
+  string peak_quantity = 5;
+  string avg_px_open = 6;
+  string avg_px_close = 7;
+  string realized_pnl = 8;
+  string currency = 9;
+  uint64 ts_opened = 10;
+  uint64 ts_closed = 11;
 }

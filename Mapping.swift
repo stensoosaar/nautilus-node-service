@@ -156,6 +156,45 @@ enum Mapping {
 		}
 	}
 
+	// MARK: Equity curve
+
+	static func makeEquityCurve(_ curve: EquityCurve) -> Nt_EquityCurveReply {
+		Nt_EquityCurveReply.with {
+			$0.account = curve.accountId.rawValue
+			$0.sequence = curve.sequence
+			$0.points = curve.points.map(makeEquityPoint)
+			$0.closedTrades = curve.closedTrades.map(makeClosedTrade)
+		}
+	}
+
+	static func makeEquityPoint(_ update: EquityUpdate) -> Nt_EquityPoint {
+		Nt_EquityPoint.with {
+			$0.tsEvent = update.tsEvent
+			if let equity = update.equity {
+				$0.equity = "\(equity.amount)"
+				$0.currency = equity.currency.code
+			}
+			$0.byCurrency = update.byCurrency.map { money in Nt_Amount.with { $0.amount = "\(money.amount)"; $0.currency = money.currency.code } }
+			$0.quality = "\(update.quality)"
+		}
+	}
+
+	static func makeClosedTrade(_ position: Position) -> Nt_ClosedTrade {
+		Nt_ClosedTrade.with {
+			$0.positionID = position.id.rawValue
+			$0.strategy = position.strategyId.rawValue
+			$0.instrument = position.instrumentId.description
+			$0.entry = position.entry.rawValue
+			$0.peakQuantity = "\(position.peakQty)"
+			$0.avgPxOpen = "\(position.avgPxOpen)"
+			$0.avgPxClose = position.avgPxClose.map { "\($0)" } ?? ""
+			$0.realizedPnl = "\(position.realizedPnl.amount)"
+			$0.currency = position.realizedPnl.currency.code
+			$0.tsOpened = position.tsOpened
+			$0.tsClosed = position.tsClosed ?? 0
+		}
+	}
+
 	// MARK: Events
 
 	static func makeEvent(_ event: NodeEvent) -> Nt_Event {
@@ -189,6 +228,14 @@ enum Mapping {
 			text = "\(performance.accountId) \(ReportText.day(performance.tsEvent)): \(ProgressText.figures(performance)), "
 				+ "\(performance.tradeCount) trades, valuation \(performance.quality)"
 			payload = json(performance)
+		case .equity(let update):
+			kind = "equity"
+			subject = update.accountId.rawValue
+			text = "\(update.accountId) \(Report.time(update.tsEvent)): equity "
+				+ (update.equity.map { "\($0.amount) \($0.currency.code)" }
+					?? update.byCurrency.map { "\($0.amount) \($0.currency.code)" }.joined(separator: ", "))
+				+ (update.quality == .fresh ? "" : " (\(update.quality))")
+			payload = json(update)
 		case .valuationQuality(let change):
 			kind = "valuation_quality"
 			subject = change.accountId.rawValue

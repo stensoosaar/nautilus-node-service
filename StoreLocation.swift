@@ -31,6 +31,13 @@ public enum StoreLocation {
 		home ?? NodeFiles.defaultHome()
 	}
 
+	/// Where runs are written as Parquet folders (`nt export`, the end of `nt backtest`, a live node when it stops):
+	/// `<home>/exports/<run id or store name>/` (docs/tearsheet-design.md, P3).
+	public static func exportDirectory(for name: String, home: URL? = nil) -> URL {
+		(home ?? NodeFiles.defaultHome()).appendingPathComponent("exports", isDirectory: true)
+			.appendingPathComponent(name, isDirectory: true)
+	}
+
 	/// Where the stores with a name are kept.
 	public static func directory(home: URL? = nil) -> URL {
 		(home ?? NodeFiles.defaultHome()).appendingPathComponent("stores", isDirectory: true)
