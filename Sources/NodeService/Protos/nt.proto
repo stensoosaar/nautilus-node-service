@@ -188,8 +188,22 @@ message EquityCurveReply {
   uint64 sequence = 2;
   // Oldest first: this run's points.
   repeated EquityPoint points = 3;
-  // Closed positions and the finished cycles of reopened ones.
+  // Closed positions and the finished cycles of reopened ones, as a summary for people.
   repeated ClosedTrade closed_trades = 4;
+  // The same trades with their fills, for a client to rebuild them as the node has them (the library's tearsheet-design
+  // decision 11). Empty from a node before.
+  repeated TradeFills trades = 5;
+  // The instruments the trades name, each the library's `AnyInstrument` as JSON.
+  repeated string instruments_json = 6;
+}
+
+message TradeFills {
+  string position_id = 1;
+  // The position's cycle: 0, then one more each time it was closed and opened again.
+  int64 cycle = 2;
+  string instrument = 3;
+  // Oldest first, each the library's `OrderFilled` as JSON (numbers as text, exact).
+  repeated string fills_json = 4;
 }
 
 message EquityPoint {
@@ -200,6 +214,8 @@ message EquityPoint {
   repeated Amount by_currency = 4;
   // fresh, stale or unpriced.
   string quality = 5;
+  // The library's `EquityUpdate` as JSON: the point exactly, for a client to rebuild. Empty from a node before.
+  string update_json = 6;
 }
 
 message Amount {

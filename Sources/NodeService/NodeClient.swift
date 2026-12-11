@@ -8,6 +8,7 @@
 import Foundation
 import GRPCCore
 import GRPCNIOTransportHTTP2
+import NautilusTrader
 
 public struct NodeClient: Sendable {
 	public let address: NodeAddress
@@ -48,6 +49,45 @@ public struct NodeClient: Sendable {
 		}
 	}
 
+	/// An account's equity curve so far and its closed trades, rebuilt as the node has them (the library's `EquityCurve`):
+	/// each trade from its fills and instrument (tearsheet-design decision 11). A watch's `equity` events after its
+	/// `sequence` continue it. Throws `RPCError` `notFound` for an account the node does not have.
+	public func equityCurve(account: AccountId) async throws -> EquityCurve {
+		let reply = try await withClient { client in
+			try await Nt_Control.Client(wrapping: client).equityCurve(
+				Nt_EquityCurveRequest.with { $0.account = account.rawValue }, options: Self.answerOptions)
+		}
+		return try Self.equityCurve(from: reply)
+	}
+
+	/// The library's `EquityCurve` from the service's reply. A point from a node that sent no JSON is read from its text
+	/// fields (its currencies' precision taken as 2).
+	static func equityCurve(from reply: Nt_EquityCurveReply) throws -> EquityCurve {
+		let decoder = JSONDecoder()
+		func decode<T: Decodable>(_ type: T.Type, _ text: String) throws -> T { try decoder.decode(T.self, from: Data(text.utf8)) }
+		let account = AccountId(rawValue: reply.account)
+		let instruments = try reply.instrumentsJson.map { try decode(AnyInstrument.self, $0) }
+		let byId = Dictionary(instruments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+		let points = try reply.points.map { point -> EquityUpdate in
+			if !point.updateJson.isEmpty { return try decode(EquityUpdate.self, point.updateJson) }
+			func money(_ amount: String, _ code: String) -> Money? {
+				Decimal(string: amount).map { Money($0, Currency(code: code, precision: 2)) }
+			}
+			let quality: ValuationQuality = point.quality == "unpriced" ? .unpriced : (point.quality == "stale" ? .stale : .fresh)
+			return EquityUpdate(accountId: account, tsEvent: point.tsEvent, equity: money(point.equity, point.currency),
+								byCurrency: point.byCurrency.compactMap { money($0.amount, $0.currency) }, quality: quality)
+		}
+		let trades = try reply.trades.map { trade -> Position in
+			guard let id = InstrumentId(trade.instrument), let instrument = byId[id] else {
+				throw NodeClientError("the node sent no instrument \(trade.instrument) for trade \(trade.positionID)")
+			}
+			let fills = try trade.fillsJson.map { try decode(OrderFilled.self, $0) }
+			return try Position(restoring: PositionId(rawValue: trade.positionID), instrument: instrument, fills: fills)
+		}
+		return EquityCurve(accountId: account, sequence: reply.sequence, points: points, closedTrades: trades,
+						   instruments: instruments)
+	}
+
 	/// Asks the node to stop; the answer says whether the request was accepted.
 	public func stop(postStopDelay: Duration? = nil) async throws -> String {
 		var request = Nt_StopRequest()
@@ -75,4 +115,10 @@ public struct NodeClient: Sendable {
 			try await body(client)
 		}
 	}
+}
+
+/// What a client could not make of a node's answer.
+public struct NodeClientError: Error, CustomStringConvertible, Sendable {
+	public let description: String
+	public init(_ description: String) { self.description = description }
 }
