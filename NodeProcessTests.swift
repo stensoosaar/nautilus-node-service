@@ -153,6 +153,32 @@ struct NodeSummaryTests {
 		#expect(lines.contains("  XNYS:BRK.B.USD: IB 200 No security definition"))
 	}
 
+	@Test func theSummarySaysWhatTheNodeIsTheSnapshotListsTheUniverse() {
+		var snapshot = Nt_Snapshot()
+		snapshot.nodeState = "running"
+		snapshot.tradingState = "active"
+		snapshot.universe = ["XNAS:AAPL.USD", "XNAS:MU.USD"]
+		snapshot.info = Nt_Info.with {
+			$0.runType = "paper"; $0.strategy = "ema-pivot"; $0.universe = "four"; $0.parameters = ["slow": "26", "fast": "12"]
+			$0.startedNs = 1_765_000_000_000_000_000
+		}
+		let summary = Report.summary(snapshot).split(separator: "\n").map(String.init)
+		#expect(summary.contains("ema-pivot, paper, universe four (2 instruments), built 2025-12-06T05:46:40Z"), "\(summary)")
+		#expect(!summary.contains { $0.hasPrefix("universe (") })
+		let full = Report.snapshot(snapshot).split(separator: "\n").map(String.init)
+		#expect(full.contains("parameters: fast=12, slow=26"))
+		#expect(full.contains("universe (2): XNAS:AAPL.USD XNAS:MU.USD"))
+	}
+
+	@Test func aNodeThatSaysNothingAboutItselfGetsNoLine() {
+		var snapshot = Nt_Snapshot()
+		snapshot.nodeState = "running"
+		snapshot.tradingState = "active"
+		#expect(Report.what(snapshot) == nil)
+		snapshot.universe = ["XNAS:AAPL.USD"]
+		#expect(Report.what(snapshot) == "universe: 1 instrument")
+	}
+
 	@Test func aStrategyShowsItsWarmUpStageWhenItHasOne() {
 		var snapshot = Nt_Snapshot()
 		snapshot.nodeState = "running"

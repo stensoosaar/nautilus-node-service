@@ -29,9 +29,12 @@ private func errorInput(_ message: String) -> KernelInput {
 /// Runs `body` with a started node and a connected client; stops the node afterwards.
 private func withNode(
 	policy: WatchPolicy = WatchPolicy(),
+	info: NodeInfo? = nil,
+	universe: [InstrumentId] = [],
 	_ body: @Sendable (Kernel, Nt_Control.Client<InProcessTransport.Client>) async throws -> Void
 ) async throws {
 	let kernel = try Kernel(config: KernelConfig(traderId: "TESTER-001"), clock: LiveClock())
+	await kernel.add(universe: universe.map(equity))
 	let loop = Task { await kernel.run() }
 	#expect(await waitUntil { await kernel.nodeState == .running })
 
@@ -39,7 +42,7 @@ private func withNode(
 	do {
 		try await withGRPCServer(
 			transport: transport.server,
-			services: [ControlService(control: NodeControl(kernel: kernel), policy: policy)]
+			services: [ControlService(control: NodeControl(kernel: kernel, info: info), policy: policy)]
 		) { _ in
 			try await withGRPCClient(transport: transport.client) { client in
 				try await body(kernel, Nt_Control.Client(wrapping: client))
@@ -52,6 +55,15 @@ private func withNode(
 	}
 	kernel.stop(postStopDelay: .milliseconds(100))
 	await loop.value
+}
+
+/// An equity with the id's identity and a cent tick: enough for the kernel's universe.
+private func equity(_ id: InstrumentId) -> AnyInstrument {
+	let currency = Currency(code: id.quote ?? "USD", precision: 2)
+	return .equity(Equity(spec: InstrumentSpec(
+		id: id, rawSymbol: id.symbol, assetClass: .equity, instrumentClass: .spot, quoteCurrency: currency, baseCurrency: nil,
+		settlementCurrency: currency, isInverse: false, pricePrecision: 2, sizePrecision: 0,
+		priceIncrement: Price(Decimal(string: "0.01")!, precision: 2), sizeIncrement: Quantity(1, precision: 0), multiplier: 1)))
 }
 
 @Suite("Event mapping")
@@ -85,6 +97,31 @@ struct ControlServiceTests {
 			#expect(snapshot.accounts.isEmpty)
 			#expect(snapshot.positions.isEmpty)
 			#expect(snapshot.orders.isEmpty)
+			// A host that said nothing: no info, and no universe loaded.
+			#expect(!snapshot.hasInfo)
+			#expect(snapshot.universe.isEmpty)
+		}
+	}
+
+	@Test(.timeLimit(.minutes(1)))
+	func statusAndWatchCarryWhatTheNodeIsAndItsUniverse() async throws {
+		let info = NodeInfo(runType: "paper", strategy: "ema-pivot", parameters: ["fast": "12"], universe: "four",
+							startedNs: 1_765_000_000_000_000_000)
+		let universe = [InstrumentId("XNAS:MU.USD")!, InstrumentId("XNAS:AAPL.USD")!]
+		try await withNode(info: info, universe: universe) { _, control in
+			let snapshot = try await control.status(Nt_StatusRequest())
+			#expect(snapshot.universe == ["XNAS:AAPL.USD", "XNAS:MU.USD"])
+			#expect(snapshot.info.runType == "paper" && snapshot.info.strategy == "ema-pivot")
+			#expect(snapshot.info.parameters == ["fast": "12"] && snapshot.info.universe == "four")
+			#expect(snapshot.info.startedNs == 1_765_000_000_000_000_000)
+			try await control.watch(Nt_WatchRequest()) { response in
+				var iterator = response.messages.makeAsyncIterator()
+				guard case .snapshot(let first)? = try await iterator.next()?.item else {
+					Issue.record("the first item is not a snapshot")
+					return
+				}
+				#expect(first.info.strategy == "ema-pivot" && first.universe.count == 2)
+			}
 		}
 	}
 
