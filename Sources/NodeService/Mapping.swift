@@ -212,29 +212,36 @@ enum Mapping {
 		var subject = ""
 		var text = ""
 		var payload = ""
+		var account = ""
+		var positionKind = ""
 
 		switch event.payload {
 		case .account(let state):
 			kind = "account"
 			subject = state.accountId.rawValue
+			account = state.accountId.rawValue
 			text = "\(state.accountId): " + state.balances
 				.map { "\($0.currency.code) total \($0.total.amount) locked \($0.locked.amount)" }
 				.joined(separator: ", ")
 			payload = json(state)
 		case .order(let order):
 			kind = "order"
+			account = order.asFilled?.accountId.rawValue ?? ""
 			subject = order.header.strategyId.rawValue
 			text = orderText(order)
 			payload = json(order)
 		case .position(let position):
 			kind = "position"
 			subject = position.strategyId.rawValue
+			account = position.accountId.rawValue
+			positionKind = position.kind.rawValue
 			text = "\(position.strategyId) \(position.instrumentId): \(position.kind.rawValue) \(position.side.rawValue) "
 				+ "\(position.quantity.value) at \(position.avgPxOpen), realized \(position.realizedPnl.amount) "
 				+ position.realizedPnl.currency.code
 		case .equity(let update):
 			kind = "equity"
 			subject = update.accountId.rawValue
+			account = update.accountId.rawValue
 			text = "\(update.accountId) \(Report.time(update.tsEvent)): equity "
 				+ (update.equity.map { "\($0.amount) \($0.currency.code)" }
 					?? update.byCurrency.map { "\($0.amount) \($0.currency.code)" }.joined(separator: ", "))
@@ -270,6 +277,8 @@ enum Mapping {
 			$0.subject = subject
 			$0.text = text
 			$0.payloadJson = payload
+			$0.account = account
+			$0.positionKind = positionKind
 		}
 	}
 

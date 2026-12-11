@@ -51,12 +51,17 @@ message Event {
   uint64 sequence = 1;
   // Nanoseconds since the epoch, the node's clock.
   uint64 ts_event = 2;
-  // account, order, position, performance, valuation_quality, note, error, connection or node_state.
+  // account, order, position, equity, valuation_quality, note, error, connection or node_state (performance from a node
+  // before the library's P4).
   string kind = 3;
   // The account, strategy or component the event is about.
   string subject = 4;
   string text = 5;
   string payload_json = 6;
+  // The account of an account, order, position or equity event. Empty for the others, and from a node before.
+  string account = 7;
+  // A position event's kind: opened, changed or closed. Empty for the other events.
+  string position_kind = 8;
 }
 
 message Snapshot {

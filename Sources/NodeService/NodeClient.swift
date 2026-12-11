@@ -88,6 +88,51 @@ public struct NodeClient: Sendable {
 						   instruments: instruments)
 	}
 
+	/// One account's watch, as values for a monitor (the tearsheet's live half, T1): `started` when the watch starts and
+	/// after a resync, then each equity point pushed and each closed position of the account, in order. A monitor asks for
+	/// the curve (`equityCurve(account:)`) at `started` and after `positionClosed`, and applies the points whose
+	/// sequence is above the curve's. The stream ends with an error when the node disconnects a watcher that cannot keep
+	/// up, as `watch(onText:)`.
+	public func accountWatch(_ account: AccountId) -> AsyncThrowingStream<AccountWatchItem, any Error> {
+		let (stream, continuation) = AsyncThrowingStream<AccountWatchItem, any Error>.makeStream()
+		let task = Task {
+			do {
+				try await withClient { client in
+					try await Nt_Control.Client(wrapping: client).watch(Nt_WatchRequest()) { response in
+						for try await item in response.messages {
+							if let mine = try Self.accountItem(item, account: account) { continuation.yield(mine) }
+						}
+					}
+				}
+				continuation.finish()
+			} catch {
+				continuation.finish(throwing: error)
+			}
+		}
+		continuation.onTermination = { _ in task.cancel() }
+		return stream
+	}
+
+	/// What a watch item means for `account`'s monitor; nil for the items about something else.
+	static func accountItem(_ item: Nt_WatchItem, account: AccountId) throws -> AccountWatchItem? {
+		switch item.item {
+		case .snapshot(let snapshot)?:
+			return .started(sequence: snapshot.sequence, resync: item.resync)
+		case .event(let event)? where event.account == account.rawValue:
+			switch event.kind {
+			case "equity":
+				let update = try JSONDecoder().decode(EquityUpdate.self, from: Data(event.payloadJson.utf8))
+				return .equity(update, sequence: event.sequence)
+			case "position" where event.positionKind == "closed":
+				return .positionClosed(sequence: event.sequence)
+			default:
+				return nil
+			}
+		default:
+			return nil
+		}
+	}
+
 	/// Asks the node to stop; the answer says whether the request was accepted.
 	public func stop(postStopDelay: Duration? = nil) async throws -> String {
 		var request = Nt_StopRequest()
@@ -115,6 +160,16 @@ public struct NodeClient: Sendable {
 			try await body(client)
 		}
 	}
+}
+
+/// What an account's watch reports (`NodeClient.accountWatch`).
+public enum AccountWatchItem: Sendable, Equatable {
+	/// The watch started (or restarted after the node resynced it): what came before `sequence` is in a curve asked for now.
+	case started(sequence: UInt64, resync: Bool)
+	/// An equity point of the account, pushed.
+	case equity(EquityUpdate, sequence: UInt64)
+	/// A position of the account closed (a flip too): its trade is in the curve asked for now.
+	case positionClosed(sequence: UInt64)
 }
 
 /// What a client could not make of a node's answer.
