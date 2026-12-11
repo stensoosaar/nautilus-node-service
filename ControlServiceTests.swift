@@ -79,6 +79,25 @@ struct EventMappingTests {
 		#expect(event.payloadJson.contains("\"kind\":\"reconnected\""))
 	}
 
+	@Test func anEquityUpdateBecomesAnEquityEvent() {
+		let update = EquityUpdate(accountId: "XNAS-001", tsEvent: 1_765_000_000_000_000_000, equity: Money(100_123.45, .USD),
+								  byCurrency: [Money(100_123.45, .USD)], quality: .stale)
+		let event = Mapping.makeEvent(NodeEvent(sequence: 7, tsEvent: 1, payload: .equity(update)))
+		#expect(event.kind == "equity" && event.subject == "XNAS-001")
+		#expect(event.text == "XNAS-001 2025-12-06T05:46:40Z: equity 100123.45 USD (stale)")
+		#expect(event.payloadJson.contains("\"accountId\":\"XNAS-001\""))
+	}
+
+	@Test func anEquityCurveMapsItsPointsAndClosedTrades() {
+		let point = EquityUpdate(accountId: "XNAS-001", tsEvent: 5, equity: nil,
+								 byCurrency: [Money(10, .EUR), Money(20, .USD)], quality: .fresh)
+		let reply = Mapping.makeEquityCurve(EquityCurve(accountId: "XNAS-001", sequence: 42, points: [point], closedTrades: []))
+		#expect(reply.account == "XNAS-001" && reply.sequence == 42)
+		#expect(reply.points.count == 1 && reply.points[0].equity.isEmpty)
+		#expect(reply.points[0].byCurrency.map(\.currency) == ["EUR", "USD"] && reply.points[0].quality == "fresh")
+		#expect(reply.closedTrades.isEmpty)
+	}
+
 	@Test func theDetailFollowsInBrackets() {
 		let status = AdapterStatus(source: "IB", link: "marketData", kind: "lost", detail: "connection closed", tsEvent: 1)
 		let event = Mapping.makeEvent(NodeEvent(sequence: 1, tsEvent: 1, payload: .adapterStatus(status)))
@@ -100,6 +119,18 @@ struct ControlServiceTests {
 			// A host that said nothing: no info, and no universe loaded.
 			#expect(!snapshot.hasInfo)
 			#expect(snapshot.universe.isEmpty)
+		}
+	}
+
+	@Test(.timeLimit(.minutes(1)))
+	func anAccountTheNodeDoesNotHaveIsNotFound() async throws {
+		try await withNode { _, control in
+			do {
+				_ = try await control.equityCurve(Nt_EquityCurveRequest.with { $0.account = "NOPE-001" })
+				Issue.record("an unknown account answered")
+			} catch let error as RPCError {
+				#expect(error.code == .notFound)
+			}
 		}
 	}
 
