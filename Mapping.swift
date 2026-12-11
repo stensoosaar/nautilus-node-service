@@ -222,12 +222,6 @@ enum Mapping {
 			text = "\(position.strategyId) \(position.instrumentId): \(position.kind.rawValue) \(position.side.rawValue) "
 				+ "\(position.quantity.value) at \(position.avgPxOpen), realized \(position.realizedPnl.amount) "
 				+ position.realizedPnl.currency.code
-		case .performance(let performance):
-			kind = "performance"
-			subject = performance.accountId.rawValue
-			text = "\(performance.accountId) \(ReportText.day(performance.tsEvent)): \(ProgressText.figures(performance)), "
-				+ "\(performance.tradeCount) trades, valuation \(performance.quality)"
-			payload = json(performance)
 		case .equity(let update):
 			kind = "equity"
 			subject = update.accountId.rawValue
