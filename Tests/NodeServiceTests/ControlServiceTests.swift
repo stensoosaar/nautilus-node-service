@@ -221,4 +221,19 @@ struct ControlServiceTests {
 			}
 		}
 	}
+
+	@Test(.timeLimit(.minutes(1)))
+	func aServerOnPortZeroSaysWhereItListensAsAClientConnects() async throws {
+		let kernel = try Kernel(config: KernelConfig(traderId: "TESTER-001"), clock: LiveClock())
+		let server = NodeServer(control: NodeControl(kernel: kernel), listen: try NodeAddress.parse("127.0.0.1:0"))
+		let serving = Task { try await server.run() }
+		let bound = try await server.boundAddress()
+		guard case .tcp(let host, let port) = bound else { Issue.record("not TCP: \(bound)"); return }
+		#expect(host == "127.0.0.1" && port > 0)
+		#expect(try NodeAddress.parse(bound.description) == bound)
+		let summary = try await NodeClient(address: bound).summary()
+		#expect(summary.hasPrefix("node created"))
+		server.shutdown()
+		serving.cancel()
+	}
 }
