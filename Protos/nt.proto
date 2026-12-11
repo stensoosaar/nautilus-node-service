@@ -75,6 +75,23 @@ message Snapshot {
   repeated Lines lines = 11;
   // Instruments the adapter could not identify, with the reason, by instrument id.
   repeated Unresolved unresolved = 12;
+  // The instruments the node may trade (the kernel's universe), by id. Empty from a node before it reported one.
+  repeated string universe = 13;
+  // What the node is, as the host that built it said (fixed for the node's life). Absent when it said nothing.
+  Info info = 14;
+}
+
+message Info {
+  // live, paper or backtest.
+  string run_type = 1;
+  // The strategy's name in nt's registry.
+  string strategy = 2;
+  // The parameters it runs with.
+  map<string, string> parameters = 3;
+  // The universe's name in the run-type file.
+  string universe = 4;
+  // When the node was built, nanoseconds since the epoch.
+  uint64 started_ns = 5;
 }
 
 message Lines {

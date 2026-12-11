@@ -14,11 +14,11 @@ enum Mapping {
 
 	// MARK: Watch items
 
-	static func makeItem(_ item: WatchItem) -> Nt_WatchItem {
+	static func makeItem(_ item: WatchItem, info: NodeInfo? = nil) -> Nt_WatchItem {
 		switch item {
 		case .snapshot(let snapshot, let resync):
 			return Nt_WatchItem.with {
-				$0.item = .snapshot(makeSnapshot(snapshot))
+				$0.item = .snapshot(makeSnapshot(snapshot, info: info))
 				$0.resync = resync
 			}
 		case .event(let event):
@@ -28,7 +28,9 @@ enum Mapping {
 
 	// MARK: Snapshot
 
-	static func makeSnapshot(_ snapshot: NodeSnapshot) -> Nt_Snapshot {
+	/// `info`: what the host said the node is (`NodeControl.info`); it travels with every snapshot, which a watch sends
+	/// once (and on a resync), not with the events.
+	static func makeSnapshot(_ snapshot: NodeSnapshot, info: NodeInfo? = nil) -> Nt_Snapshot {
 		Nt_Snapshot.with {
 			$0.sequence = snapshot.sequence
 			$0.tsEvent = snapshot.tsEvent
@@ -59,6 +61,18 @@ enum Mapping {
 					$0.reason = reason
 				}
 			}
+			$0.universe = snapshot.universe.map(\.description)
+			if let info { $0.info = makeInfo(info) }
+		}
+	}
+
+	static func makeInfo(_ info: NodeInfo) -> Nt_Info {
+		Nt_Info.with {
+			$0.runType = info.runType
+			$0.strategy = info.strategy
+			$0.parameters = info.parameters
+			$0.universe = info.universe
+			$0.startedNs = info.startedNs
 		}
 	}
 

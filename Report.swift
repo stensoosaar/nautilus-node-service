@@ -47,6 +47,7 @@ enum Report {
 	private static func head(_ s: Nt_Snapshot) -> [String] {
 		var lines: [String] = []
 		lines.append("node \(s.nodeState), trading \(s.tradingState), at event #\(s.sequence) \(time(s.tsEvent))")
+		if let what = what(s) { lines.append(what) }
 		for failure in s.startupFailures { lines.append("  startup failed: \(failure)") }
 		lines.append("strategies: \(s.strategies.isEmpty ? "none" : s.strategies.map(strategy).joined(separator: ", "))")
 		lines += s.lines.map(self.lines)
@@ -57,6 +58,15 @@ enum Report {
 		return lines
 	}
 
+	/// `ema-pivot, paper, universe ema-pivot (4 instruments), built 2026-12-11T07:45:42Z`: what the host said the node is,
+	/// and the size of its universe. Nil from a node that reports neither (built before they were reported).
+	static func what(_ s: Nt_Snapshot) -> String? {
+		let count = "\(s.universe.count) instrument\(s.universe.count == 1 ? "" : "s")"
+		guard s.hasInfo else { return s.universe.isEmpty ? nil : "universe: \(count)" }
+		let info = s.info
+		return "\(info.strategy), \(info.runType), universe \(info.universe) (\(count)), built \(time(info.startedNs))"
+	}
+
 	/// What `nt status` adds to the process line: the head and the counts, no accounts or lists.
 	static func summary(_ s: Nt_Snapshot) -> String {
 		(head(s) + ["positions: \(s.positions.count), open orders: \(s.orders.count)"]).joined(separator: "\n")
@@ -64,6 +74,13 @@ enum Report {
 
 	static func snapshot(_ s: Nt_Snapshot) -> String {
 		var lines = head(s)
+		if s.hasInfo, !s.info.parameters.isEmpty {
+			lines.append("parameters: " + s.info.parameters.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+				.joined(separator: ", "))
+		}
+		if !s.universe.isEmpty {
+			lines.append("universe (\(s.universe.count)): " + s.universe.joined(separator: " "))
+		}
 		for watchlist in s.watchlists {
 			lines.append("watchlist \(watchlist.strategy) (\(watchlist.instruments.count)): "
 				+ (watchlist.instruments.isEmpty ? "empty" : watchlist.instruments.joined(separator: " ")))

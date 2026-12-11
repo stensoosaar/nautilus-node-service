@@ -16,7 +16,7 @@ struct ControlService: Nt_Control.SimpleServiceProtocol {
 	let policy: WatchPolicy
 
 	func status(request: Nt_StatusRequest, context: ServerContext) async throws -> Nt_Snapshot {
-		Mapping.makeSnapshot(await control.snapshot())
+		Mapping.makeSnapshot(await control.snapshot(), info: control.info)
 	}
 
 	func watch(request: Nt_WatchRequest, response: RPCWriter<Nt_WatchItem>, context: ServerContext) async throws {
@@ -26,7 +26,7 @@ struct ControlService: Nt_Control.SimpleServiceProtocol {
 		try await withRPCCancellationHandler {
 			do {
 				for try await item in watch {
-					try await response.write(Mapping.makeItem(item))
+					try await response.write(Mapping.makeItem(item, info: control.info))
 				}
 			} catch let error as WatchError {
 				switch error {
