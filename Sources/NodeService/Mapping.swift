@@ -164,6 +164,15 @@ enum Mapping {
 			$0.sequence = curve.sequence
 			$0.points = curve.points.map(makeEquityPoint)
 			$0.closedTrades = curve.closedTrades.map(makeClosedTrade)
+			$0.trades = curve.closedTrades.map { position in
+				Nt_TradeFills.with {
+					$0.positionID = position.id.rawValue
+					$0.cycle = Int64(position.cycle)
+					$0.instrument = position.instrumentId.description
+					$0.fillsJson = position.fills.map { json($0) }
+				}
+			}
+			$0.instrumentsJson = curve.instruments.map { json($0) }
 		}
 	}
 
@@ -176,6 +185,7 @@ enum Mapping {
 			}
 			$0.byCurrency = update.byCurrency.map { money in Nt_Amount.with { $0.amount = "\(money.amount)"; $0.currency = money.currency.code } }
 			$0.quality = "\(update.quality)"
+			$0.updateJson = json(update)
 		}
 	}
 
