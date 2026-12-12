@@ -46,6 +46,17 @@ public final class NodeServer: Sendable {
 		return "\(bound)"
 	}
 
+	/// The address the server listens on, as a client connects to it: the port it was given, or the one the system chose
+	/// for port 0. Call it after `run()` was started in a task. (`waitUntilListening()` returns gRPC's own text for it,
+	/// `[ipv4]127.0.0.1:7410`, which `NodeAddress.parse` does not read.)
+	public func boundAddress() async throws -> NodeAddress {
+		guard let bound = try await server.listeningAddress else { return address }
+		if let v4 = bound.ipv4 { return .tcp(host: v4.host, port: v4.port) }
+		if let v6 = bound.ipv6 { return .tcp(host: v6.host, port: v6.port) }
+		if let socket = bound.unixDomainSocket { return .unixSocket(path: socket.path) }
+		return address
+	}
+
 	/// Stops listening and lets what is in progress finish.
 	public func shutdown() {
 		server.beginGracefulShutdown()

@@ -42,6 +42,23 @@ private final class Trader: Strategy {
 
 /// A kernel after a backtest with three round trips' worth of trading (two closed cycles).
 private func tradedKernel() async throws -> Kernel {
+	let kernel = try await readyKernel()
+	try await kernel.runBacktest(quotes)
+	return kernel
+}
+
+/// The quotes `Trader` trades on.
+private let quotes: [KernelInput] = {
+	let mids: [Decimal] = [100, Decimal(string: "101.37")!, Decimal(string: "102.11")!, Decimal(string: "99.53")!, 98, 98]
+	return mids.enumerated().map { i, mid in
+		let ts = start + UInt64(i) * hour + 1
+		return .quote(QuoteTick(instrumentId: aapl, bid: Price(mid, precision: 2), ask: Price(mid, precision: 2),
+								bidSize: Quantity(100, precision: 0), askSize: Quantity(100, precision: 0), tsEvent: ts, tsInit: ts))
+	}
+}()
+
+/// A kernel with the instrument, the exchange and `Trader`, not run yet.
+private func readyKernel() async throws -> Kernel {
 	var config = KernelConfig(traderId: "TESTER-001")
 	config.portfolio = PortfolioConfig(equityCurveInterval: .seconds(3_600))
 	let kernel = try Kernel(config: config, clock: TestClock(startNs: start))
@@ -53,13 +70,14 @@ private func tradedKernel() async throws -> Kernel {
 	try await kernel.addExecutionClient(make: SimulatedExchange.factory(SimulatedExchangeConfig(
 		venue: "XNAS", accountType: .margin, baseCurrency: usd, startingBalances: [Money(10_000, usd)])))
 	try await kernel.register(strategy: Trader())
-	let mids: [Decimal] = [100, Decimal(string: "101.37")!, Decimal(string: "102.11")!, Decimal(string: "99.53")!, 98, 98]
-	try await kernel.runBacktest(mids.enumerated().map { i, mid in
-		let ts = start + UInt64(i) * hour + 1
-		return .quote(QuoteTick(instrumentId: aapl, bid: Price(mid, precision: 2), ask: Price(mid, precision: 2),
-								bidSize: Quantity(100, precision: 0), askSize: Quantity(100, precision: 0), tsEvent: ts, tsInit: ts))
-	})
 	return kernel
+}
+
+private final class Seen: @unchecked Sendable {
+	private let lock = NSLock()
+	private var all: [AccountWatchItem] = []
+	func add(_ item: AccountWatchItem) { lock.withLock { all.append(item) } }
+	var items: [AccountWatchItem] { lock.withLock { all } }
 }
 
 @Suite("Equity curve over the service")
@@ -113,5 +131,60 @@ struct EquityCurveServiceTests {
 		let curve = try NodeClient.equityCurve(from: reply)
 		#expect(curve.points.first?.equity?.amount == Decimal(string: "10012.34"))
 		#expect(curve.points.first?.quality == .stale && curve.closedTrades.isEmpty)
+	}
+
+	@Test(.timeLimit(.minutes(1)))
+	func theAccountWatchStartsThenGivesTheEquityPointsAndTheClosedPositions() async throws {
+		let kernel = try await readyKernel()
+		let seen = Seen()
+		let transport = InProcessTransport()
+		try await withGRPCServer(
+			transport: transport.server, services: [ControlService(control: NodeControl(kernel: kernel), policy: WatchPolicy())]
+		) { _ in
+			try await withGRPCClient(transport: transport.client) { client in
+				try await Nt_Control.Client(wrapping: client).watch(Nt_WatchRequest()) { response in
+					for try await item in response.messages {
+						if case .event(let event)? = item.item, event.kind == "error", event.text == "end of test" { break }
+						if let mine = try NodeClient.accountItem(item, account: "XNAS-001") {
+							seen.add(mine)
+							if case .started = mine, seen.items.count == 1 {
+								// The watch is on: trade, then mark the end of the stream.
+								Task {
+									try await kernel.runBacktest(quotes)
+									await kernel.process(.engineError(EngineError(component: "Test", message: "end of test", tsEvent: 0)))
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+
+		let local = try #require(await kernel.equityCurve(for: "XNAS-001"))
+		let items = seen.items
+		guard case .started(_, let resync)? = items.first else { Issue.record("the watch did not start"); return }
+		#expect(!resync)
+		let equities = items.compactMap { if case .equity(let update, _) = $0 { update } else { nil } }
+		#expect(equities == local.points)
+		let closed = items.filter { if case .positionClosed = $0 { true } else { false } }
+		#expect(closed.count == local.closedTrades.count)
+		let sequences = items.dropFirst().compactMap { item -> UInt64? in
+			switch item {
+			case .equity(_, let s), .positionClosed(let s): s
+			case .started: nil
+			}
+		}
+		#expect(sequences == sequences.sorted() && sequences.last ?? 0 <= local.sequence)
+	}
+
+	@Test func anotherAccountsEventsAreLeftOut() throws {
+		let event = Nt_WatchItem.with {
+			$0.event = Nt_Event.with { $0.kind = "position"; $0.account = "OTHER-001"; $0.positionKind = "closed"; $0.sequence = 3 }
+		}
+		#expect(try NodeClient.accountItem(event, account: "XNAS-001") == nil)
+		let changed = Nt_WatchItem.with {
+			$0.event = Nt_Event.with { $0.kind = "position"; $0.account = "XNAS-001"; $0.positionKind = "changed"; $0.sequence = 4 }
+		}
+		#expect(try NodeClient.accountItem(changed, account: "XNAS-001") == nil)
 	}
 }
