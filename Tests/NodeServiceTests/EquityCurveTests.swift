@@ -109,14 +109,16 @@ struct EquityCurveServiceTests {
 		#expect(remote.closedTrades.map(\.avgPxOpen) == local.closedTrades.map(\.avgPxOpen))
 		#expect(remote.closedTrades.map(\.avgPxClose) == local.closedTrades.map(\.avgPxClose))
 		#expect(remote.closedTrades.map(\.realizedReturn) == local.closedTrades.map(\.realizedReturn))
+		#expect(remote.closedTrades.map(\.cycle) == local.closedTrades.map(\.cycle))
+		#expect(remote.closedTrades.map(\.mark) == local.closedTrades.map(\.mark))
 		#expect(remote.closedTrades.map(\.entry) == local.closedTrades.map(\.entry))
 		#expect(Set(remote.closedTrades.map(\.entry)) == [.buy, .sell])   // the long, and the short the flip opened
 		// The library's report from the rebuilt trades equals the one from the node's own.
 		let equity = { (curve: EquityCurve) in
 			curve.points.compactMap { p in p.equity.map { EquityPoint(ts: p.tsEvent, equity: NSDecimalNumber(decimal: $0.amount).doubleValue) } }
 		}
-		#expect(PerformanceReport(equity: equity(remote), positions: remote.closedTrades).trades.map(\.realizedPnl)
-			== PerformanceReport(equity: equity(local), positions: local.closedTrades).trades.map(\.realizedPnl))
+		#expect(PerformanceReport(equity: equity(remote), positions: remote.closedTrades).trades
+			== PerformanceReport(equity: equity(local), positions: local.closedTrades).trades)
 	}
 
 	@Test func aPointWithoutJSONIsReadFromItsText() throws {

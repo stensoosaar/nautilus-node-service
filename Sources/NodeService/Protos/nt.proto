@@ -209,6 +209,9 @@ message TradeFills {
   string instrument = 3;
   // Oldest first, each the library's `OrderFilled` as JSON (numbers as text, exact).
   repeated string fills_json = 4;
+  // The trade's last mark (the library's `PositionMark` as JSON): its run-up and drawdown, which the fills do not carry.
+  // Empty when it has none, and from a node before.
+  string mark_json = 5;
 }
 
 message EquityPoint {

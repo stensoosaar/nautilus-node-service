@@ -82,7 +82,9 @@ public struct NodeClient: Sendable {
 				throw NodeClientError("the node sent no instrument \(trade.instrument) for trade \(trade.positionID)")
 			}
 			let fills = try trade.fillsJson.map { try decode(OrderFilled.self, $0) }
-			return try Position(restoring: PositionId(rawValue: trade.positionID), instrument: instrument, fills: fills)
+			let mark = trade.markJson.isEmpty ? nil : try decode(PositionMark.self, trade.markJson)
+			return try Position(restoring: PositionId(rawValue: trade.positionID), instrument: instrument, fills: fills,
+								cycle: Int(trade.cycle), mark: mark)
 		}
 		return EquityCurve(accountId: account, sequence: reply.sequence, points: points, closedTrades: trades,
 						   instruments: instruments)
