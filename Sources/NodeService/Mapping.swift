@@ -170,6 +170,7 @@ enum Mapping {
 					$0.cycle = Int64(position.cycle)
 					$0.instrument = position.instrumentId.description
 					$0.fillsJson = position.fills.map { json($0) }
+					if let mark = position.mark { $0.markJson = json(mark) }
 				}
 			}
 			$0.instrumentsJson = curve.instruments.map { json($0) }
