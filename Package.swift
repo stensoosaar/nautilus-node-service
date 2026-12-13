@@ -27,7 +27,7 @@ let package = Package(
 		.target(
 			name: "NodeService",
 			dependencies: [
-				.product(name: "NautilusTrader", package: "nautilus-trader-swift"),
+				.product(name: "NautilusCore", package: "nautilus-trader-swift"),
 				.product(name: "NautilusTraderControl", package: "nautilus-trader-swift"),
 				.product(name: "GRPCCore", package: "grpc-swift-2"),
 				.product(name: "GRPCNIOTransportHTTP2", package: "grpc-swift-nio-transport"),
@@ -44,7 +44,7 @@ let package = Package(
 			name: "NodeServiceTests",
 			dependencies: [
 				"NodeService",
-				.product(name: "NautilusTrader", package: "nautilus-trader-swift"),
+				.product(name: "NautilusCore", package: "nautilus-trader-swift"),
 				.product(name: "NautilusTraderControl", package: "nautilus-trader-swift"),
 				.product(name: "GRPCCore", package: "grpc-swift-2"),
 				.product(name: "GRPCInProcessTransport", package: "grpc-swift-2"),
