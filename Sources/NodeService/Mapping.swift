@@ -7,8 +7,7 @@
 //
 
 import Foundation
-import NautilusTrader
-import NautilusTraderControl
+import NautilusCore
 
 enum Mapping {
 

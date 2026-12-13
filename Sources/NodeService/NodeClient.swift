@@ -8,7 +8,7 @@
 import Foundation
 import GRPCCore
 import GRPCNIOTransportHTTP2
-import NautilusTrader
+import NautilusCore
 
 public struct NodeClient: Sendable {
 	public let address: NodeAddress
