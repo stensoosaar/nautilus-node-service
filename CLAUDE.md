@@ -9,7 +9,7 @@ The repos work together; keep them in sibling folders:
 
 | Repo | Role |
 |---|---|
-| `nautilus-trader-swift` | Core: engines, kernel, cache, portfolio, strategy API, host layer, `NautilusTraderControl` (what a node reports and accepts, no transport). This repo depends on it. |
+| `nautilus-trader-swift` | Core: engines, kernel, cache, portfolio, strategy API, host layer, `NodeControl` in `NautilusCore` (what a node reports and accepts, no transport). This repo depends on it. |
 | `nautilus-node-service` (this one) | The transport: gRPC proto, server, client, mapping `NodeControl` <-> proto. |
 | `nautilus-cli` | `nt`: serves a node with this service and is its command-line client. Depends on this repo. |
 | `nautilus-tearsheet` | The tearsheet; monitors a live node through this service's client (T1). |

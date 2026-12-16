@@ -9,8 +9,7 @@
 
 import Foundation
 import GRPCCore
-import NautilusTrader
-import NautilusTraderControl
+import NautilusCore
 
 struct ControlService: Nt_Control.SimpleServiceProtocol {
 	let control: NodeControl

@@ -9,8 +9,7 @@
 import Foundation
 import GRPCCore
 import GRPCInProcessTransport
-import NautilusTrader
-import NautilusTraderControl
+import NautilusCore
 import Testing
 @testable import NodeService
 

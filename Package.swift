@@ -20,15 +20,14 @@ let package = Package(
 		.package(url: "https://github.com/grpc/grpc-swift-protobuf.git", from: "2.4.0"),
 	],
 	targets: [
-		/// The control service of a node: the gRPC server that maps the library's `NodeControl` (info, status, watch,
+		/// The control service of a node: the gRPC server that maps the library's `NodeControl` (`NautilusCore`: info, status, watch,
 		/// equity curve, stop) onto `nt.proto`, the client behind `nt status`, `nt watch` and `nt stop`, the node's
 		/// address, and the text a client prints (`Report`). The generated types stay internal; the public API is plain
 		/// Swift.
 		.target(
 			name: "NodeService",
 			dependencies: [
-				.product(name: "NautilusTrader", package: "nautilus-trader-swift"),
-				.product(name: "NautilusTraderControl", package: "nautilus-trader-swift"),
+				.product(name: "NautilusCore", package: "nautilus-trader-swift"),
 				.product(name: "GRPCCore", package: "grpc-swift-2"),
 				.product(name: "GRPCNIOTransportHTTP2", package: "grpc-swift-nio-transport"),
 				.product(name: "GRPCProtobuf", package: "grpc-swift-protobuf"),
@@ -44,8 +43,7 @@ let package = Package(
 			name: "NodeServiceTests",
 			dependencies: [
 				"NodeService",
-				.product(name: "NautilusTrader", package: "nautilus-trader-swift"),
-				.product(name: "NautilusTraderControl", package: "nautilus-trader-swift"),
+				.product(name: "NautilusCore", package: "nautilus-trader-swift"),
 				.product(name: "GRPCCore", package: "grpc-swift-2"),
 				.product(name: "GRPCInProcessTransport", package: "grpc-swift-2"),
 			],

@@ -11,7 +11,7 @@
 import Foundation
 import GRPCCore
 import GRPCNIOTransportHTTP2
-import NautilusTraderControl
+import NautilusCore
 
 public final class NodeServer: Sendable {
 	private let server: GRPCServer<HTTP2ServerTransport.Posix>
